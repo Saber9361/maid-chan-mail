@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>女僕醬桌寵</title>
+  <style>
+    :root {
+      --accent: #ff7eb6;
+      --accent-soft: rgba(255, 126, 182, 0.22);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
+    }
+
+    .pet-root {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      position: relative;
+      padding: 8px;
+    }
+
+    /* Floating speech bubble */
+    .bubble {
+      position: absolute;
+      top: 6px;
+      left: 12px;
+      right: 12px;
+      background: rgba(17, 22, 34, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--accent);
+      border-radius: 14px;
+      padding: 10px 12px;
+      color: #f1f5f9;
+      font-size: 12.5px;
+      line-height: 1.5;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 20;
+    }
+
+    .bubble.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .bubble-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .bubble-badge {
+      background: var(--accent);
+      color: #0d1017;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    /* Live2D Stage */
+    .pet-stage {
+      width: 100%;
+      height: 340px;
+      position: relative;
+      cursor: grab;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .pet-stage:active { cursor: grabbing; }
+    .pet-stage canvas, .pet-stage svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hidden-pill { display: none; }
+
+    /* Hover mini toolbar */
+    .pet-dock {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%) translateY(6px);
+      display: flex;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: rgba(15, 20, 30, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      opacity: 0;
+      transition: all 0.18s ease;
+      z-index: 30;
+    }
+
+    .pet-root:hover .pet-dock {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .dock-btn {
+      background: transparent;
+      border: none;
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .dock-btn:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .dock-btn.accent {
+      background: var(--accent);
+      color: #0d1017;
+    }
+  </style>
+</head>
+<body>
+  <div class="pet-root" id="pet-root">
+    <div class="bubble" id="pet-bubble" title="點擊開啟審批工作台">
+      <div class="bubble-header">
+        <span id="bubble-name">女僕醬</span>
+        <span class="bubble-badge" id="bubble-count">0 待審</span>
+      </div>
+      <div id="bubble-text">歡迎回來，主人♪</div>
+    </div>
+
+    <div class="pet-stage" id="pet-stage"></div>
+    <span class="hidden-pill" id="renderer-pill"></span>
+
+    <div class="pet-dock">
+      <button class="dock-btn accent" id="btn-desk">📬 審批台</button>
+      <button class="dock-btn" id="btn-sim">✨ 測試來信</button>
+      <button class="dock-btn" id="btn-next-char">🎭 換角</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { CharacterStageAdapter } from "/static/live2d-adapter.js";
+
+    const stage = new CharacterStageAdapter(
+      document.getElementById("pet-stage"),
+      document.getElementById("renderer-pill")
+    );
+
+    const bubble = document.getElementById("pet-bubble");
+    const bubbleName = document.getElementById("bubble-name");
+    const bubbleCount = document.getElementById("bubble-count");
+    const bubbleText = document.getElementById("bubble-text");
+
+    let characters = [];
+    let activeChar = null;
+    let lastEmailId = 0;
+    let bubbleTimer = null;
+
+    function bridge(payload) {
+      try {
+        window.webkit?.messageHandlers?.petBridge?.postMessage(payload);
+      } catch (_) {}
+    }
+
+    function showBubble(text, emotion = "idle", durationMs = 7000) {
+      bubbleText.textContent = text;
+      bubble.classList.add("visible");
+      stage.setEmotion(emotion);
+      clearTimeout(bubbleTimer);
+      if (durationMs > 0) {
+        bubbleTimer = setTimeout(() => bubble.classList.remove("visible"), durationMs);
+      }
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      return res.json();
+    }
+
+    async function mountActiveChar(char) {
+      activeChar = char;
+      const accent = char?.theme?.accent || "#ff7eb6";
+      document.documentElement.style.setProperty("--accent", accent);
+      document.documentElement.style.setProperty("--accent-soft", `${accent}33`);
+      bubbleName.textContent = char?.name || "女僕醬";
+      await stage.mount(char);
+    }
+
+    async function refreshState(announceNew = false) {
+      try {
+        const st = await api("/api/state");
+        characters = st.characters || [];
+        const pending = st.stats?.pending_approval ?? 0;
+        bubbleCount.textContent = `${pending} 待審`;
+
+        if (!activeChar || activeChar.id !== st.activeCharacter?.id) {
+          await mountActiveChar(st.activeCharacter);
+          showBubble(st.activeCharacter?.greeting || "主人，我來報到囉♪", "happy", 5500);
+        }
+
+        const emRes = await api("/api/emails?status=pending_approval");
+        const list = emRes.emails || [];
+        if (list.length > 0) {
+          const newest = list[0];
+          if (announceNew && newest.id > lastEmailId) {
+            showBubble(
+              newest.character_comment || `主人！收到來自「${newest.sender_name}」的新郵件，草稿已備妥♪`,
+              newest.character_emotion || "smug",
+              12000
+            );
+          }
+          lastEmailId = Math.max(lastEmailId, newest.id);
+        }
+      } catch (e) {
+        console.warn("Pet poll error:", e);
+      }
+    }
+
+    // Native window dragging via Swift bridge
+    const stageEl = document.getElementById("pet-stage");
+    let dragging = false;
+    let moved = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    stageEl.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      lastX = e.screenX;
+      lastY = e.screenY;
+      stageEl.setPointerCapture(e.pointerId);
+    });
+
+    stageEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.screenX - lastX;
+      const dy = e.screenY - lastY;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        moved = true;
+        lastX = e.screenX;
+        lastY = e.screenY;
+        bridge({ action: "moveBy", dx, dy });
+      }
+    });
+
+    stageEl.addEventListener("pointerup", () => {
+      if (dragging && !moved) {
+        const lines = [
+          "幹嘛一直戳我啦，主人？快去審批郵件！",
+          "呼呼，放心吧，無聊的信我都會幫您擋掉的♪",
+          "點下方的「審批台」就能看我幫您擬好的草稿喔！",
+        ];
+        showBubble(lines[Math.floor(Math.random() * lines.length)], "shy", 4500);
+      }
+      dragging = false;
+    });
+
+    bubble.addEventListener("click", () => bridge({ action: "openDesk" }));
+    document.getElementById("btn-desk").addEventListener("click", () => bridge({ action: "openDesk" }));
+
+    document.getElementById("btn-sim").addEventListener("click", async () => {
+      showBubble("正在攔截並閱讀新郵件……", "serious", 4000);
+      const res = await api("/api/emails/simulate", { method: "POST", body: JSON.stringify({}) });
+      if (res.email) {
+        lastEmailId = Math.max(lastEmailId, res.email.id);
+        bubbleCount.textContent = `${res.stats?.pending_approval ?? 1} 待審`;
+        showBubble(res.email.character_comment || "收到新信件囉！", res.email.character_emotion || "smug", 12000);
+      }
+    });
+
+    document.getElementById("btn-next-char").addEventListener("click", async () => {
+      if (characters.length < 2) return;
+      const idx = characters.findIndex((c) => c.id === activeChar?.id);
+      const next = characters[(idx + 1) % characters.length];
+      await api("/api/characters/active", {
+        method: "POST",
+        body: JSON.stringify({ characterId: next.id }),
+      });
+      await refreshState(false);
+    });
+
+    // Expose trigger for macOS menu bar
+    window.__petSimulate = () => document.getElementById("btn-sim").click();
+
+    await refreshState(false);
+    setInterval(() => refreshState(true), 6000);
+  </script>
+</body>
+</html>

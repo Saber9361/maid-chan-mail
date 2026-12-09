@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>女僕醬郵件系統 — Sakurasou Room 102</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🌸</div>
+      <div>
+        <h1>女僕醬郵件系統 <span id="brand-subtitle">Sakurasou Room 102</span></h1>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="stat-pill">待審批 <strong id="stat-pending">0</strong></div>
+      <div class="stat-pill">已寄出 <strong id="stat-sent">0</strong></div>
+      <button class="btn" id="btn-open-chars">🎭 角色 / Live2D 管理</button>
+      <button class="btn btn-primary" id="btn-open-settings">⚙️ 信箱與 AI 設定</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left: Inbox -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">📥 收件匣與審批佇列</span>
+      </div>
+      <div class="inbox-toolbar">
+        <button class="btn btn-primary btn-sm" id="btn-sync-imap">🔄 同步信箱</button>
+        <button class="btn btn-sm" id="btn-simulate">✨ 模擬來信</button>
+      </div>
+      <div class="filter-tabs" id="filter-tabs">
+        <button class="tab-btn active" data-status="pending_approval">待審批</button>
+        <button class="tab-btn" data-status="sent">已寄出</button>
+        <button class="tab-btn" data-status="ignored">已忽略</button>
+        <button class="tab-btn" data-status="all">全部</button>
+      </div>
+      <div class="email-list" id="email-list"></div>
+    </section>
+
+    <!-- Center: Approval Desk -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">📝 審批工作台</span>
+        <span id="desk-status-tag" style="font-size: 12px; color: var(--text-muted);">尚未選擇郵件</span>
+      </div>
+      <div class="desk-body" id="desk-body">
+        <div class="empty-state">
+          <div style="font-size: 36px;">💌</div>
+          <h3>選擇左側郵件開始審批</h3>
+          <p style="font-size: 13px; max-width: 360px;">
+            還沒有設定真實信箱的話，可以先點左上角「✨ 模擬來信」體驗女僕醬的代回與吐槽功能！
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Character / Live2D Stage -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title" id="stage-char-name">女僕醬（メイドちゃん）</span>
+        <select id="quick-char-select" style="width: 135px; padding: 4px 8px; font-size: 12px;"></select>
+      </div>
+      <div class="stage-container">
+        <div class="stage-canvas-wrap" id="stage-canvas-wrap"></div>
+        <span class="renderer-pill" id="renderer-pill">初始化中...</span>
+
+        <div class="speech-bubble" id="speech-bubble">
+          歡迎回來，主人♪
+        </div>
+
+        <div class="stage-controls">
+          <div style="font-size: 11px; color: var(--text-muted);">表情 / 動作測試（會同步觸發 Live2D 映射）</div>
+          <div class="emotion-bar" id="emotion-bar">
+            <button class="emotion-btn active" data-emotion="idle">待機</button>
+            <button class="emotion-btn" data-emotion="smug">得意</button>
+            <button class="emotion-btn" data-emotion="happy">開心</button>
+            <button class="emotion-btn" data-emotion="annoyed">無奈</button>
+            <button class="emotion-btn" data-emotion="shy">害羞</button>
+            <button class="emotion-btn" data-emotion="serious">認真</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Mail & LLM Settings -->
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⚙️ 信箱（IMAP / SMTP）與 AI 設定</h3>
+        <button class="btn btn-sm" data-close="modal-settings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label class="field-label">快速套用常見信箱伺服器設定</label>
+          <select id="mail-preset-select">
+            <option value="">— 選擇信箱服務商自動填入 —</option>
+          </select>
+          <div id="preset-hint" class="hint-box" style="margin-top: 8px; display: none;"></div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label">IMAP 伺服器</label>
+            <input type="text" id="set-imap-host" placeholder="imap.gmail.com" />
+          </div>
+          <div>
+            <label class="field-label">IMAP 埠號 (SSL)</label>
+            <input type="number" id="set-imap-port" value="993" />
+          </div>
+          <div>
+            <label class="field-label">信箱帳號（登入用）</label>
+            <input type="text" id="set-imap-user" placeholder="you@gmail.com" />
+          </div>
+          <div>
+            <label class="field-label">應用程式密碼 / 授權碼</label>
+            <input type="password" id="set-imap-pass" placeholder="留空則維持原密碼" />
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label">SMTP 伺服器</label>
+            <input type="text" id="set-smtp-host" placeholder="smtp.gmail.com" />
+          </div>
+          <div>
+            <label class="field-label">SMTP 埠號</label>
+            <input type="number" id="set-smtp-port" value="465" />
+          </div>
+          <div>
+            <label class="field-label">SMTP 加密方式</label>
+            <select id="set-smtp-ssl">
+              <option value="true">SSL/TLS (通常 465)</option>
+              <option value="false">STARTTLS (通常 587)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">自動輪詢新信</label>
+            <select id="set-auto-poll">
+              <option value="false">關閉（手動同步）</option>
+              <option value="true">開啟（每 60 秒檢查）</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <button class="btn btn-sm" id="btn-test-mail">🔌 測試 IMAP / SMTP 連線</button>
+          <span id="mail-test-result" style="font-size: 12px; color: var(--text-muted);"></span>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid var(--border);" />
+
+        <div>
+          <label class="field-label">AI 大腦供應商（支援原生 Claude / Gemini / DeepSeek / Ollama 等）</label>
+          <select id="set-llm-provider"></select>
+          <div id="llm-provider-hint" class="hint-box" style="margin-top: 8px; display: none;"></div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label">API Base URL</label>
+            <input type="text" id="set-llm-url" placeholder="https://api.openai.com/v1" />
+          </div>
+          <div>
+            <label class="field-label">模型名稱（可選建議或自填）</label>
+            <input type="text" id="set-llm-model" list="llm-model-suggestions" placeholder="gpt-4o-mini / claude-sonnet-4-20250514" />
+            <datalist id="llm-model-suggestions"></datalist>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">API Key（Ollama 本機模式可留空；未填時自動啟用離線女僕醬）</label>
+          <input type="password" id="set-llm-key" placeholder="sk-... / sk-ant-... / AIza..." />
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <button class="btn btn-sm" id="btn-test-llm">🤖 測試 AI 連線</button>
+          <span id="llm-test-result" style="font-size: 12px; color: var(--text-muted);"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="modal-settings">取消</button>
+        <button class="btn btn-primary" id="btn-save-settings">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Character & Live2D Plugin Manager -->
+  <div class="modal-backdrop" id="modal-chars">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🎭 角色與 Live2D 插件接口管理</h3>
+        <button class="btn btn-sm" data-close="modal-chars">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <select id="char-edit-select" style="flex: 1;"></select>
+          <button class="btn btn-sm" id="btn-new-char">+ 新增角色</button>
+          <button class="btn btn-danger btn-sm" id="btn-delete-char">刪除</button>
+        </div>
+
+        <div class="hint-box">
+          💡 <strong>如何換成原神或其他 Live2D 角色？</strong><br />
+          把下載好的 Live2D 模型資料夾（含 <code>.model3.json</code>）放進專案的 <code>models/</code> 目錄下，重新整理後就會出現在下方「本地掃描模型」選單，直接套用並儲存即可！
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label">角色 ID (英文/數字)</label>
+            <input type="text" id="char-id" placeholder="genshin-keqing" />
+          </div>
+          <div>
+            <label class="field-label">角色名稱</label>
+            <input type="text" id="char-name" placeholder="刻晴" />
+          </div>
+          <div>
+            <label class="field-label">對你的稱呼</label>
+            <input type="text" id="char-master-title" placeholder="主人 / 旅行者" />
+          </div>
+          <div>
+            <label class="field-label">主題強調色 (Hex)</label>
+            <input type="text" id="char-accent" placeholder="#ff7eb6" />
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label">本地掃描到的 Live2D 模型 (models/)</label>
+            <select id="char-local-model-select">
+              <option value="">— 尚未在 models/ 偵測到模型 —</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">或手動輸入 Live2D model3.json 路徑 / URL</label>
+            <input type="text" id="char-model-url" placeholder="/models/furina/furina.model3.json" />
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label">縮放比例（1.0 = 自動適配舞台）</label>
+            <input type="number" step="0.05" id="char-scale" value="1.0" />
+          </div>
+          <div>
+            <label class="field-label">垂直偏移 (OffsetY)</label>
+            <input type="number" id="char-offset-y" value="20" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">開場招呼語</label>
+          <input type="text" id="char-greeting" />
+        </div>
+
+        <div>
+          <label class="field-label">角色人設 Prompt（決定簡報吐槽與代寫信口吻）</label>
+          <textarea id="char-prompt" rows="4"></textarea>
+        </div>
+
+        <div>
+          <label class="field-label">情緒 → Live2D Expression / Motion 映射 (JSON)</label>
+          <textarea id="char-emotion-map" rows="4" style="font-family: monospace; font-size: 12px;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="modal-chars">關閉</button>
+        <button class="btn btn-primary" id="btn-save-char">儲存並套用角色</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

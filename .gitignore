@@ -1,0 +1,19 @@
+# Local database (may contain IMAP/SMTP/LLM credentials and personal emails)
+maid_mail.db
+*.db
+*.sqlite3
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Compiled macOS app bundle (rebuild via desktop/build_pet_app.sh)
+MaidChanPet.app/
+
+# Downloaded third-party Live2D models (keep README & download script only)
+models/*
+!models/README.md
+!models/download_mao_sample.py
+
+# macOS junk
+.DS_Store
